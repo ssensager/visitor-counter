@@ -117,6 +117,19 @@ const App = (() => {
     el.selectedFileName.textContent = file.name;
     el.selectedFileSize.textContent = formatBytes(file.size);
 
+    // Probe real video width/height locally so custom virtual line scales accurately
+    const probeVideo = document.createElement('video');
+    const objectUrl = URL.createObjectURL(file);
+    probeVideo.preload = 'metadata';
+    probeVideo.onloadedmetadata = () => {
+      VideoPlayer.setVideoResolution(probeVideo.videoWidth, probeVideo.videoHeight);
+      URL.revokeObjectURL(objectUrl);
+    };
+    probeVideo.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+    };
+    probeVideo.src = objectUrl;
+
     el.dropZone.classList.add('hidden');
     el.fileInfoBox.classList.remove('hidden');
 
@@ -180,7 +193,7 @@ const App = (() => {
       case 'stopped':
       case 'completed':
         el.btnUpload.disabled = true;
-        el.btnStart.disabled = true;
+        el.btnStart.disabled = !state.currentJobId;
         el.btnStop.disabled = true;
         el.videoFileInput.disabled = false;
         setUploadLoading(false);

@@ -24,6 +24,7 @@ const VideoPlayer = (() => {
   let ctx = null;
   let isCustomLine = false;
   let dpr = window.devicePixelRatio || 1;
+  let videoResolution = { width: 0, height: 0 };
 
   // Normalized line coordinates (from 0.0 to 1.0)
   let line = {
@@ -233,15 +234,31 @@ const VideoPlayer = (() => {
   }
 
   /**
+   * Store real video dimensions (pixels) so custom line coordinates match backend frames
+   */
+  function setVideoResolution(width, height) {
+    const w = Number(width) || 0;
+    const h = Number(height) || 0;
+    if (w > 0 && h > 0) {
+      videoResolution = { width: Math.round(w), height: Math.round(h) };
+    }
+  }
+
+  /**
    * Get line coordinates scaled to target video resolution
    */
-  function getLineCoordinates(actualWidth = 1280, actualHeight = 720) {
+  function getLineCoordinates(actualWidth = null, actualHeight = null) {
     if (!isCustomLine) {
       return null;
     }
+    const w = actualWidth || videoResolution.width || (el.streamImage && el.streamImage.naturalWidth) || 0;
+    const h = actualHeight || videoResolution.height || (el.streamImage && el.streamImage.naturalHeight) || 0;
+    if (w <= 0 || h <= 0) {
+      return null;
+    }
     return [
-      [Math.round(line.p1.x * actualWidth), Math.round(line.p1.y * actualHeight)],
-      [Math.round(line.p2.x * actualWidth), Math.round(line.p2.y * actualHeight)],
+      [Math.round(line.p1.x * w), Math.round(line.p1.y * h)],
+      [Math.round(line.p2.x * w), Math.round(line.p2.y * h)],
     ];
   }
 
@@ -255,6 +272,11 @@ const VideoPlayer = (() => {
     el.completedOverlay.classList.add('hidden');
 
     const streamUrl = `/api/video/stream/${encodeURIComponent(jobId)}`;
+    el.streamImage.onload = () => {
+      if (el.streamImage.naturalWidth > 0 && el.streamImage.naturalHeight > 0) {
+        setVideoResolution(el.streamImage.naturalWidth, el.streamImage.naturalHeight);
+      }
+    };
     el.streamImage.src = streamUrl;
     el.streamImage.classList.remove('hidden');
 
@@ -303,6 +325,7 @@ const VideoPlayer = (() => {
     resizeCanvas,
     resetLine,
     renderLine,
+    setVideoResolution,
     getLineCoordinates,
     setStream,
     stopStream,
