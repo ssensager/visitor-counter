@@ -33,11 +33,11 @@ class VisitorCounter:
         self._tracker = PersonTracker(self._detector)
         self._counter = LineCrossCounter(
             line=line,
-            dead_zone_px=12.0,
-            cooldown_frames=30,
-            min_track_frames=3,
-            confirm_frames=4,
-            ema_alpha=0.45,
+            dead_zone_px=10.0,
+            cooldown_frames=20,
+            min_track_frames=2,
+            confirm_frames=2,
+            ema_alpha=0.6,
         )
 
     @property

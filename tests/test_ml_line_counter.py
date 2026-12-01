@@ -7,8 +7,8 @@ from shared.contracts import PersonDetection
 
 
 def _box_at(cx: int, anchor_y: int, width: int = 40, height: int = 100) -> list[int]:
-    # anchor_point uses y1 + 0.75 * height => y1 = anchor_y - 0.75 * height
-    y1 = int(anchor_y - 0.75 * height)
+    # anchor_point uses y1 + 0.85 * height => y1 = anchor_y - 0.85 * height
+    y1 = int(anchor_y - 0.85 * height)
     return [cx - width // 2, y1, cx + width // 2, y1 + height]
 
 

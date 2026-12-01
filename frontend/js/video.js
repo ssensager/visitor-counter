@@ -323,7 +323,8 @@ const VideoPlayer = (() => {
     el.emptyState.classList.add('hidden');
     el.completedOverlay.classList.add('hidden');
 
-    const streamUrl = `/api/video/stream/${encodeURIComponent(jobId)}`;
+    const streamUrl = `/api/video/stream/${encodeURIComponent(jobId)}?t=${Date.now()}`;
+    el.streamImage.removeAttribute('src');
     el.streamImage.onload = () => {
       if (el.streamImage.naturalWidth > 0 && el.streamImage.naturalHeight > 0) {
         setVideoResolution(el.streamImage.naturalWidth, el.streamImage.naturalHeight);
@@ -416,7 +417,7 @@ const VideoPlayer = (() => {
       showPreview();
       el.streamInfo.textContent = 'Поток остановлен — можно переставить линию и запустить заново';
     } else {
-      el.streamImage.src = '';
+      el.streamImage.removeAttribute('src');
       el.streamImage.classList.add('hidden');
       el.completedOverlay.classList.add('hidden');
       el.emptyState.classList.remove('hidden');

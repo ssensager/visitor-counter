@@ -84,9 +84,9 @@ class LineCrossCounter:
 
     @staticmethod
     def anchor_point(bbox: list[int]) -> tuple[float, float]:
-        """Lower-body center (75% height) — stabler than bottom edge when crouching or near frame border."""
+        """Lower-body point (85% height) — catches low entrance lines while avoiding bottom-edge jitter."""
         x1, y1, x2, y2 = bbox
-        return ((x1 + x2) / 2.0, y1 + 0.75 * (y2 - y1))
+        return ((x1 + x2) / 2.0, y1 + 0.85 * (y2 - y1))
 
     def _classify_point(self, px: float, py: float) -> tuple[int, bool]:
         """Return (side in {-1, 0, +1}, within_segment_projection)."""
