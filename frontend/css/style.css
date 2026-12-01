@@ -974,3 +974,34 @@ p {
     scroll-behavior: auto !important;
   }
 }
+
+/* === Help Card & Reconfigure Overlay Additions === */
+.completed-card .btn {
+  margin-top: 14px;
+}
+
+.help-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: #a1a1aa;
+}
+
+.help-steps strong {
+  color: #f4f4f5;
+  font-weight: 500;
+}
+
+.help-in {
+  color: #10b981;
+  font-weight: 600;
+}
+
+.help-out {
+  color: #f43f5e;
+  font-weight: 600;
+}

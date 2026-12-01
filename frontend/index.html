@@ -129,18 +129,24 @@
           <div id="video-completed-overlay" class="video-overlay hidden" role="status">
             <div class="completed-card">
               <h3>Обработка завершена</h3>
-              <p>Видеозапись успешно обработана до последнего кадра</p>
+              <p>Видеозапись обработана до последнего кадра. Вы можете скорректировать линию и запустить анализ заново.</p>
+              <button id="btn-reconfigure" class="btn btn-primary" type="button">
+                Настроить линию заново
+              </button>
             </div>
           </div>
         </div>
 
         <footer class="video-footer">
           <div class="line-controls">
-            <span class="control-label">Виртуальная линия:</span>
+            <span class="control-label">Линия контроля:</span>
             <button id="btn-reset-line" class="btn btn-sm btn-ghost" type="button">
               По центру
             </button>
-            <span class="line-hint">Перетаскивайте точки на видео для изменения положения</span>
+            <button id="btn-flip-line" class="btn btn-sm btn-ghost" type="button">
+              ВХОД ↔ ВЫХОД
+            </button>
+            <span class="line-hint">Перетащите 2 точки поперёк прохода (зелёная зона — ВХОД, красная — ВЫХОД)</span>
           </div>
           <div class="job-id-slot">
             <span id="job-id-display" class="job-id-pill">Задача: —</span>
@@ -194,7 +200,22 @@
             <button id="btn-stop" class="btn btn-danger-outline btn-block" type="button" disabled>
               <span>Остановить</span>
             </button>
+            <button id="btn-reset-session" class="btn btn-secondary btn-block" type="button" disabled>
+              <span>Сбросить в исходное</span>
+            </button>
           </div>
+        </section>
+
+        <!-- Краткая памятка -->
+        <section class="card help-card" aria-labelledby="help-title">
+          <header class="card-header">
+            <h3 id="help-title">Как работает подсчёт</h3>
+          </header>
+          <ol class="help-steps">
+            <li>Выберите видео и нажмите <strong>«Загрузить файл»</strong> — на экране появится первый кадр.</li>
+            <li>Перетащите две точки линии <strong>поперёк прохода</strong>: переход в <span class="help-in">зелёную зону</span> = <strong>Вошло</strong>, в <span class="help-out">красную</span> = <strong>Вышло</strong>. Направление меняется кнопкой <strong>«ВХОД ↔ ВЫХОД»</strong>.</li>
+            <li>Срабатывает пересечение <strong>нижней точки (ног)</strong> зелёной рамки человека через сам отрезок линии.</li>
+          </ol>
         </section>
 
         <!-- История событий -->

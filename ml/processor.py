@@ -83,6 +83,26 @@ class VisitorCounter:
         cv2.circle(frame, p1, 4, (0, 230, 255), -1, cv2.LINE_AA)
         cv2.circle(frame, p2, 4, (0, 230, 255), -1, cv2.LINE_AA)
 
+        # Draw clear IN / OUT side labels along the normal of p1 -> p2
+        dx = float(p2[0] - p1[0])
+        dy = float(p2[1] - p1[1])
+        length = float((dx * dx + dy * dy) ** 0.5)
+        if length > 1e-3:
+            nx, ny = -dy / length, dx / length  # points to side +1 (IN)
+            mid_x = (p1[0] + p2[0]) / 2.0
+            mid_y = (p1[1] + p2[1]) / 2.0
+            h_img, w_img = frame.shape[:2]
+            in_pos = (
+                int(max(10, min(w_img - 45, mid_x + nx * 24))),
+                int(max(20, min(h_img - 10, mid_y + ny * 24))),
+            )
+            out_pos = (
+                int(max(10, min(w_img - 55, mid_x - nx * 24))),
+                int(max(20, min(h_img - 10, mid_y - ny * 24))),
+            )
+            cv2.putText(frame, "IN", in_pos, cv2.FONT_HERSHEY_SIMPLEX, 0.55, (74, 222, 128), 2, cv2.LINE_AA)
+            cv2.putText(frame, "OUT", out_pos, cv2.FONT_HERSHEY_SIMPLEX, 0.55, (96, 125, 255), 2, cv2.LINE_AA)
+
         for person in people:
             x1, y1, x2, y2 = person.bbox
             cv2.rectangle(frame, (x1, y1), (x2, y2), (34, 197, 94), 2)

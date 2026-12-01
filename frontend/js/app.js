@@ -33,6 +33,8 @@ const App = (() => {
 
     btnStart: document.getElementById('btn-start'),
     btnStop: document.getElementById('btn-stop'),
+    btnResetSession: document.getElementById('btn-reset-session'),
+    btnReconfigure: document.getElementById('btn-reconfigure'),
   };
 
   /**
@@ -89,6 +91,12 @@ const App = (() => {
     el.btnUpload.addEventListener('click', handleUpload);
     el.btnStart.addEventListener('click', handleStart);
     el.btnStop.addEventListener('click', handleStop);
+    if (el.btnReconfigure) {
+      el.btnReconfigure.addEventListener('click', handleReconfigure);
+    }
+    if (el.btnResetSession) {
+      el.btnResetSession.addEventListener('click', handleResetSession);
+    }
   }
 
   /**
@@ -117,18 +125,8 @@ const App = (() => {
     el.selectedFileName.textContent = file.name;
     el.selectedFileSize.textContent = formatBytes(file.size);
 
-    // Probe real video width/height locally so custom virtual line scales accurately
-    const probeVideo = document.createElement('video');
-    const objectUrl = URL.createObjectURL(file);
-    probeVideo.preload = 'metadata';
-    probeVideo.onloadedmetadata = () => {
-      VideoPlayer.setVideoResolution(probeVideo.videoWidth, probeVideo.videoHeight);
-      URL.revokeObjectURL(objectUrl);
-    };
-    probeVideo.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-    };
-    probeVideo.src = objectUrl;
+    // Show first frame preview & store real video dimensions for accurate virtual line
+    VideoPlayer.setPreviewFromFile(file);
 
     el.dropZone.classList.add('hidden');
     el.fileInfoBox.classList.remove('hidden');
@@ -144,12 +142,52 @@ const App = (() => {
    */
   function clearFile() {
     state.selectedFile = null;
+    state.currentJobId = null;
     el.videoFileInput.value = '';
     el.fileInfoBox.classList.add('hidden');
     el.dropZone.classList.remove('hidden');
 
     if (state.jobStatus !== 'processing') {
+      VideoPlayer.reset();
+      Dashboard.reset();
       updateUIState('idle');
+    }
+  }
+
+  /**
+   * Return from "completed" overlay back to scene preview so user can move line and restart
+   */
+  function handleReconfigure() {
+    if (state.jobStatus === 'processing') return;
+    Dashboard.updateStats({ entered: 0, exited: 0, current: 0, fps: 0, progress: 0 });
+    VideoPlayer.showPreview();
+    if (state.currentJobId) {
+      state.jobStatus = 'uploaded';
+      Dashboard.setStatus('uploaded');
+      Dashboard.addLog('Возврат к настройке линии. Переставьте точки и нажмите «Запустить анализ».', 'info');
+      updateUIState('uploaded');
+    } else {
+      updateUIState(state.selectedFile ? 'file_selected' : 'idle');
+    }
+  }
+
+  /**
+   * Full reset back to initial state
+   */
+  async function handleResetSession() {
+    if (state.jobStatus === 'processing' && state.currentJobId) {
+      await handleStop();
+    }
+    closeWebSocket();
+    stopPolling();
+    state.jobStatus = 'idle';
+    if (state.currentJobId && state.selectedFile) {
+      VideoPlayer.resetLine();
+      handleReconfigure();
+      Dashboard.addLog('Сброс в исходное состояние для текущего видео', 'info');
+    } else {
+      clearFile();
+      Dashboard.addLog('Интерфейс сброшен в исходное состояние', 'info');
     }
   }
 
@@ -162,6 +200,7 @@ const App = (() => {
         el.btnUpload.disabled = true;
         el.btnStart.disabled = true;
         el.btnStop.disabled = true;
+        if (el.btnResetSession) el.btnResetSession.disabled = true;
         el.videoFileInput.disabled = false;
         setUploadLoading(false);
         break;
@@ -170,6 +209,7 @@ const App = (() => {
         el.btnUpload.disabled = false;
         el.btnStart.disabled = true;
         el.btnStop.disabled = true;
+        if (el.btnResetSession) el.btnResetSession.disabled = false;
         el.videoFileInput.disabled = false;
         setUploadLoading(false);
         break;
@@ -178,6 +218,7 @@ const App = (() => {
         el.btnUpload.disabled = true;
         el.btnStart.disabled = false;
         el.btnStop.disabled = true;
+        if (el.btnResetSession) el.btnResetSession.disabled = false;
         el.videoFileInput.disabled = false;
         setUploadLoading(false);
         break;
@@ -186,6 +227,7 @@ const App = (() => {
         el.btnUpload.disabled = true;
         el.btnStart.disabled = true;
         el.btnStop.disabled = false;
+        if (el.btnResetSession) el.btnResetSession.disabled = false;
         el.videoFileInput.disabled = true;
         setUploadLoading(false);
         break;
@@ -195,6 +237,7 @@ const App = (() => {
         el.btnUpload.disabled = true;
         el.btnStart.disabled = !state.currentJobId;
         el.btnStop.disabled = true;
+        if (el.btnResetSession) el.btnResetSession.disabled = false;
         el.videoFileInput.disabled = false;
         setUploadLoading(false);
         break;
@@ -203,6 +246,7 @@ const App = (() => {
         el.btnUpload.disabled = !state.selectedFile;
         el.btnStart.disabled = !state.currentJobId;
         el.btnStop.disabled = true;
+        if (el.btnResetSession) el.btnResetSession.disabled = false;
         el.videoFileInput.disabled = false;
         setUploadLoading(false);
         break;
@@ -318,6 +362,7 @@ const App = (() => {
       }
 
       state.jobStatus = 'processing';
+      Dashboard.updateStats({ entered: 0, exited: 0, current: 0, fps: 0, progress: 0 });
       Dashboard.setStatus('processing');
       Dashboard.addLog('Обработка запущена. Трансляция видеопотока...', 'success');
 

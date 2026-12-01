@@ -19,12 +19,14 @@ const VideoPlayer = (() => {
     liveIndicator: document.getElementById('live-indicator'),
     lineIndicator: document.getElementById('line-indicator'),
     btnResetLine: document.getElementById('btn-reset-line'),
+    btnFlipLine: document.getElementById('btn-flip-line'),
   };
 
   let ctx = null;
   let isCustomLine = false;
   let dpr = window.devicePixelRatio || 1;
   let videoResolution = { width: 0, height: 0 };
+  let previewDataUrl = null;
 
   // Normalized line coordinates (from 0.0 to 1.0)
   let line = {
@@ -55,6 +57,13 @@ const VideoPlayer = (() => {
       el.btnResetLine.addEventListener('click', () => {
         resetLine();
         Dashboard.addLog('Виртуальная линия сброшена на центр', 'info');
+      });
+    }
+
+    if (el.btnFlipLine) {
+      el.btnFlipLine.addEventListener('click', () => {
+        flipLine();
+        Dashboard.addLog('Направление ВХОД ↔ ВЫХОД перевёрнуто', 'info');
       });
     }
 
@@ -91,8 +100,19 @@ const VideoPlayer = (() => {
     renderLine();
   }
 
+  function flipLine() {
+    const tmp = line.p1;
+    line.p1 = line.p2;
+    line.p2 = tmp;
+    isCustomLine = true;
+    if (el.lineIndicator) {
+      el.lineIndicator.textContent = 'Линия: настроена';
+    }
+    renderLine();
+  }
+
   /**
-   * Render Minimalist Virtual Line on Canvas
+   * Render Virtual Line + clear IN (green) / OUT (red) directional zones on Canvas
    */
   function renderLine() {
     if (!ctx || !el.lineCanvas) return;
@@ -106,25 +126,48 @@ const VideoPlayer = (() => {
     const x2 = line.p2.x * w;
     const y2 = line.p2.y * h;
 
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+
     ctx.save();
 
     const lineColor = isCustomLine ? '#38bdf8' : '#10b981';
 
-    // 1. Subtle Outer Glow
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.strokeStyle = isCustomLine ? 'rgba(56, 189, 248, 0.2)' : 'rgba(16, 185, 129, 0.2)';
-    ctx.lineWidth = 5 * dpr;
-    ctx.stroke();
+    // 1. Semi-transparent IN / OUT directional strips matching ML cross-product math
+    if (len > 10) {
+      const nx = -dy / len; // normal pointing to side +1 (IN)
+      const ny = dx / len;
+      const zoneDepth = 26 * dpr;
+
+      // Green IN zone (+normal)
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.lineTo(x2 + nx * zoneDepth, y2 + ny * zoneDepth);
+      ctx.lineTo(x1 + nx * zoneDepth, y1 + ny * zoneDepth);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+      ctx.fill();
+
+      // Red OUT zone (-normal)
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.lineTo(x2 - nx * zoneDepth, y2 - ny * zoneDepth);
+      ctx.lineTo(x1 - nx * zoneDepth, y1 - ny * zoneDepth);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.18)';
+      ctx.fill();
+    }
 
     // 2. Crisp Dashed Line
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     ctx.strokeStyle = lineColor;
-    ctx.lineWidth = 2 * dpr;
-    ctx.setLineDash([6 * dpr, 5 * dpr]);
+    ctx.lineWidth = 2.5 * dpr;
+    ctx.setLineDash([7 * dpr, 5 * dpr]);
     ctx.stroke();
     ctx.setLineDash([]);
 
@@ -132,47 +175,56 @@ const VideoPlayer = (() => {
     drawHandle(x1, y1, lineColor);
     drawHandle(x2, y2, lineColor);
 
-    // 4. Directional Center Label
-    const midX = (x1 + x2) / 2;
-    const midY = (y1 + y2) / 2;
-    drawDirectionLabel(midX, midY, lineColor);
+    // 4. Directional IN / OUT badges
+    if (len > 10) {
+      const nx = -dy / len;
+      const ny = dx / len;
+      const midX = (x1 + x2) / 2;
+      const midY = (y1 + y2) / 2;
+      const offset = 22 * dpr;
+      drawSideBadge(midX + nx * offset, midY + ny * offset, 'ВХОД (IN)', '#10b981');
+      drawSideBadge(midX - nx * offset, midY - ny * offset, 'ВЫХОД (OUT)', '#f43f5e');
+    }
 
     ctx.restore();
   }
 
   function drawHandle(x, y, color) {
     ctx.beginPath();
-    ctx.arc(x, y, 6 * dpr, 0, Math.PI * 2);
+    ctx.arc(x, y, 7 * dpr, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
     ctx.fill();
     ctx.strokeStyle = color;
-    ctx.lineWidth = 2 * dpr;
+    ctx.lineWidth = 2.5 * dpr;
     ctx.stroke();
   }
 
-  function drawDirectionLabel(x, y, color) {
+  function drawSideBadge(x, y, text, accentColor) {
     ctx.save();
-    const fontSize = Math.max(9 * dpr, 10);
-    ctx.font = `500 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-    const text = 'Линия контроля';
+    const w = el.lineCanvas.width;
+    const h = el.lineCanvas.height;
+    const fontSize = Math.max(10 * dpr, 11);
+    ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
     const textMetrics = ctx.measureText(text);
     const boxW = textMetrics.width + 14 * dpr;
-    const boxH = 18 * dpr;
+    const boxH = 20 * dpr;
 
-    // Clean pill container
-    ctx.fillStyle = 'rgba(18, 19, 22, 0.9)';
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
-    ctx.lineWidth = 1 * dpr;
+    const clampedX = Math.max(boxW / 2 + 4 * dpr, Math.min(w - boxW / 2 - 4 * dpr, x));
+    const clampedY = Math.max(boxH / 2 + 4 * dpr, Math.min(h - boxH / 2 - 4 * dpr, y));
+
+    ctx.fillStyle = 'rgba(9, 10, 12, 0.85)';
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 1.2 * dpr;
 
     ctx.beginPath();
-    ctx.roundRect(x - boxW / 2, y - boxH / 2, boxW, boxH, 4 * dpr);
+    ctx.roundRect(clampedX - boxW / 2, clampedY - boxH / 2, boxW, boxH, 4 * dpr);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#f4f4f5';
+    ctx.fillStyle = accentColor;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, x, y);
+    ctx.fillText(text, clampedX, clampedY);
     ctx.restore();
   }
 
@@ -291,18 +343,81 @@ const VideoPlayer = (() => {
   }
 
   /**
+   * Extract first frame from local File to show scene preview before starting analysis
+   */
+  function setPreviewFromFile(file) {
+    previewDataUrl = null;
+    videoResolution = { width: 0, height: 0 };
+    if (!file) return;
+
+    const probeVideo = document.createElement('video');
+    const objectUrl = URL.createObjectURL(file);
+    probeVideo.muted = true;
+    probeVideo.playsInline = true;
+    probeVideo.preload = 'auto';
+
+    probeVideo.onloadeddata = () => {
+      const vw = probeVideo.videoWidth;
+      const vh = probeVideo.videoHeight;
+      setVideoResolution(vw, vh);
+      try {
+        if (vw > 0 && vh > 0) {
+          const off = document.createElement('canvas');
+          off.width = vw;
+          off.height = vh;
+          off.getContext('2d').drawImage(probeVideo, 0, 0, vw, vh);
+          previewDataUrl = off.toDataURL('image/jpeg', 0.85);
+          showPreview();
+        }
+      } catch (err) {
+        // Ignore preview errors for codecs unsupported by browser
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+    probeVideo.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+    };
+    probeVideo.src = objectUrl;
+  }
+
+  function showPreview() {
+    el.completedOverlay.classList.add('hidden');
+    el.liveIndicator.classList.add('hidden');
+    if (previewDataUrl) {
+      el.streamImage.onload = null;
+      el.streamImage.onerror = null;
+      el.streamImage.src = previewDataUrl;
+      el.streamImage.classList.remove('hidden');
+      el.emptyState.classList.add('hidden');
+      el.streamInfo.textContent = 'Превью кадра — настройте линию и нажмите «Запустить анализ»';
+    } else {
+      el.streamImage.src = '';
+      el.streamImage.classList.add('hidden');
+      el.emptyState.classList.remove('hidden');
+      el.streamInfo.textContent = 'Готово к запуску';
+    }
+    resizeCanvas();
+  }
+
+  /**
    * Stop active stream display
    */
   function stopStream(reason = 'stopped') {
-    el.streamImage.src = '';
-    el.streamImage.classList.add('hidden');
+    el.streamImage.onload = null;
+    el.streamImage.onerror = null;
     el.liveIndicator.classList.add('hidden');
 
     if (reason === 'completed') {
       el.completedOverlay.classList.remove('hidden');
       el.emptyState.classList.add('hidden');
       el.streamInfo.textContent = 'Обработка завершена';
+    } else if (reason === 'stopped' && previewDataUrl) {
+      showPreview();
+      el.streamInfo.textContent = 'Поток остановлен — можно переставить линию и запустить заново';
     } else {
+      el.streamImage.src = '';
+      el.streamImage.classList.add('hidden');
       el.completedOverlay.classList.add('hidden');
       el.emptyState.classList.remove('hidden');
       el.streamInfo.textContent = 'Поток остановлен';
@@ -313,6 +428,8 @@ const VideoPlayer = (() => {
    * Reset video player to empty initial state
    */
   function reset() {
+    previewDataUrl = null;
+    videoResolution = { width: 0, height: 0 };
     stopStream('reset');
     resetLine();
     el.emptyState.classList.remove('hidden');
@@ -324,8 +441,11 @@ const VideoPlayer = (() => {
     init,
     resizeCanvas,
     resetLine,
+    flipLine,
     renderLine,
     setVideoResolution,
+    setPreviewFromFile,
+    showPreview,
     getLineCoordinates,
     setStream,
     stopStream,

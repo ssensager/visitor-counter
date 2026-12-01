@@ -11,6 +11,7 @@ from shared.contracts import LineSegment, PersonDetection, Point2D
 @dataclass
 class _TrackMemory:
     last_side: int  # -1 or +1
+    seen_frames: int = 1
     last_cross_frame: int = -10_000
 
 
@@ -20,14 +21,16 @@ class LineCrossCounter:
     def __init__(
         self,
         line: LineSegment | None = None,
-        dead_zone_px: float = 6.0,
-        cooldown_frames: int = 12,
+        dead_zone_px: float = 8.0,
+        cooldown_frames: int = 20,
         segment_margin: float = 0.05,
+        min_track_frames: int = 2,
     ) -> None:
         self._line: LineSegment | None = self._normalize_line(line) if line is not None else None
         self._dead_zone_px = float(dead_zone_px)
         self._cooldown_frames = int(cooldown_frames)
         self._segment_margin = float(segment_margin)
+        self._min_track_frames = max(1, int(min_track_frames))
 
         self._entered = 0
         self._exited = 0
@@ -115,11 +118,16 @@ class LineCrossCounter:
 
             memory = self._tracks.get(person.id)
             if memory is None:
-                self._tracks[person.id] = _TrackMemory(last_side=side)
+                self._tracks[person.id] = _TrackMemory(last_side=side, seen_frames=1)
                 continue
 
+            memory.seen_frames += 1
             if side != memory.last_side:
-                if within_segment and (self._frame_index - memory.last_cross_frame) >= self._cooldown_frames:
+                if (
+                    within_segment
+                    and memory.seen_frames >= self._min_track_frames
+                    and (self._frame_index - memory.last_cross_frame) >= self._cooldown_frames
+                ):
                     if memory.last_side < 0 and side > 0:
                         self._entered += 1
                     else:
