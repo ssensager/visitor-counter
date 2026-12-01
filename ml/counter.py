@@ -10,13 +10,17 @@ from shared.contracts import LineSegment, PersonDetection, Point2D
 
 @dataclass
 class _TrackMemory:
-    last_side: int  # -1 or +1
+    last_side: int  # confirmed side: -1 or +1
+    ema_x: float
+    ema_y: float
     seen_frames: int = 1
+    pending_side: int = 0
+    pending_streak: int = 0
     last_cross_frame: int = -10_000
 
 
 class LineCrossCounter:
-    """Counts directional crossings over a 2D line segment using bottom-center anchor points."""
+    """Counts directional crossings over a 2D line segment with EMA smoothing and debounce."""
 
     def __init__(
         self,
@@ -25,12 +29,16 @@ class LineCrossCounter:
         cooldown_frames: int = 20,
         segment_margin: float = 0.05,
         min_track_frames: int = 2,
+        confirm_frames: int = 1,
+        ema_alpha: float = 1.0,
     ) -> None:
         self._line: LineSegment | None = self._normalize_line(line) if line is not None else None
         self._dead_zone_px = float(dead_zone_px)
         self._cooldown_frames = int(cooldown_frames)
         self._segment_margin = float(segment_margin)
         self._min_track_frames = max(1, int(min_track_frames))
+        self._confirm_frames = max(1, int(confirm_frames))
+        self._ema_alpha = max(0.05, min(1.0, float(ema_alpha)))
 
         self._entered = 0
         self._exited = 0
@@ -76,9 +84,9 @@ class LineCrossCounter:
 
     @staticmethod
     def anchor_point(bbox: list[int]) -> tuple[float, float]:
-        """Bottom-center of the bounding box (most stable foot-level contact point)."""
-        x1, _y1, x2, y2 = bbox
-        return ((x1 + x2) / 2.0, float(y2))
+        """Lower-body center (75% height) — stabler than bottom edge when crouching or near frame border."""
+        x1, y1, x2, y2 = bbox
+        return ((x1 + x2) / 2.0, y1 + 0.75 * (y2 - y1))
 
     def _classify_point(self, px: float, py: float) -> tuple[int, bool]:
         """Return (side in {-1, 0, +1}, within_segment_projection)."""
@@ -111,18 +119,46 @@ class LineCrossCounter:
             return self._entered, self._exited, self.current
 
         for person in detections:
-            px, py = self.anchor_point(person.bbox)
-            side, within_segment = self._classify_point(px, py)
-            if side == 0:
-                continue
-
+            raw_x, raw_y = self.anchor_point(person.bbox)
             memory = self._tracks.get(person.id)
+
             if memory is None:
-                self._tracks[person.id] = _TrackMemory(last_side=side, seen_frames=1)
+                side, _within = self._classify_point(raw_x, raw_y)
+                if side == 0:
+                    continue
+                self._tracks[person.id] = _TrackMemory(
+                    last_side=side,
+                    ema_x=raw_x,
+                    ema_y=raw_y,
+                    seen_frames=1,
+                )
                 continue
 
+            # Exponential moving average damps crouch/occlusion bbox jumps
+            a = self._ema_alpha
+            memory.ema_x = a * raw_x + (1.0 - a) * memory.ema_x
+            memory.ema_y = a * raw_y + (1.0 - a) * memory.ema_y
             memory.seen_frames += 1
-            if side != memory.last_side:
+
+            side, within_segment = self._classify_point(memory.ema_x, memory.ema_y)
+            if side == 0:
+                memory.pending_side = 0
+                memory.pending_streak = 0
+                continue
+
+            if side == memory.last_side:
+                memory.pending_side = 0
+                memory.pending_streak = 0
+                continue
+
+            # Require consecutive frames on the new side before confirming a crossing
+            if side == memory.pending_side:
+                memory.pending_streak += 1
+            else:
+                memory.pending_side = side
+                memory.pending_streak = 1
+
+            if memory.pending_streak >= self._confirm_frames:
                 if (
                     within_segment
                     and memory.seen_frames >= self._min_track_frames
@@ -134,5 +170,7 @@ class LineCrossCounter:
                         self._exited += 1
                     memory.last_cross_frame = self._frame_index
                 memory.last_side = side
+                memory.pending_side = 0
+                memory.pending_streak = 0
 
         return self._entered, self._exited, self.current

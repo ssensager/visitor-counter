@@ -6,8 +6,10 @@ from ml.counter import LineCrossCounter
 from shared.contracts import PersonDetection
 
 
-def _box_at(cx: int, foot_y: int, width: int = 40, height: int = 100) -> list[int]:
-    return [cx - width // 2, foot_y - height, cx + width // 2, foot_y]
+def _box_at(cx: int, anchor_y: int, width: int = 40, height: int = 100) -> list[int]:
+    # anchor_point uses y1 + 0.75 * height => y1 = anchor_y - 0.75 * height
+    y1 = int(anchor_y - 0.75 * height)
+    return [cx - width // 2, y1, cx + width // 2, y1 + height]
 
 
 def test_single_enter_and_exit() -> None:
@@ -61,4 +63,23 @@ def test_reset_clears_state() -> None:
     assert counter.entered == 1
 
     counter.reset()
+    assert (counter.entered, counter.exited, counter.current) == (0, 0, 0)
+
+
+def test_brief_crouch_spike_is_ignored_by_confirm_frames() -> None:
+    counter = LineCrossCounter(
+        line=((0, 200), (400, 200)),
+        dead_zone_px=10.0,
+        cooldown_frames=10,
+        confirm_frames=4,
+        ema_alpha=0.5,
+    )
+    # Person stands above line (inside)
+    for _ in range(5):
+        counter.update([PersonDetection(id=9, bbox=_box_at(200, 170))])
+    # Brief 2-frame dip below line (crouching to inspect shelf) then back up
+    counter.update([PersonDetection(id=9, bbox=_box_at(200, 225))])
+    counter.update([PersonDetection(id=9, bbox=_box_at(200, 225))])
+    for _ in range(5):
+        counter.update([PersonDetection(id=9, bbox=_box_at(200, 175))])
     assert (counter.entered, counter.exited, counter.current) == (0, 0, 0)
